@@ -223,7 +223,7 @@ services:
     build: .
     container_name: cortex-api
     restart: unless-stopped
-    mem_limit: 2g
+    mem_limit: 8g
     healthcheck:
       test: ["CMD", "python", "-c", "
 import urllib.request, subprocess, sys
