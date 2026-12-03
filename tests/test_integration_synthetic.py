@@ -115,7 +115,7 @@ def test_pipeline_com_texto_materia_e_contexto(video_sintetico):
             data={
                 "duracao_alvo": 5,
                 "plataforma": "web",
-                "texto_materia": "Reportagem sobre teste automatizado do pipeline Bellatrix.",
+                "texto_materia": "Reportagem sobre teste automatizado do pipeline CORTEX.",
                 "programa": "Teste Automatizado",
                 "editoria": "Tecnologia",
                 "perfil": "Desenvolvimento"

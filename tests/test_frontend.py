@@ -11,7 +11,7 @@ def test_frontend_carrega():
     assert response.status_code == 200
     assert "text/html" in response.headers.get("content-type", "")
     html = response.text
-    assert "Bellatrix Pipeline" in html
+    assert "CORTEX" in html
     assert "Gerar 3 Opções com IA" in html
 
 

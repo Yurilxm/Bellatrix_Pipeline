@@ -10,7 +10,10 @@ client = TestClient(app)
 def test_health_check():
     response = client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    data = response.json()
+    assert data["status"] in ("ok", "degraded")
+    assert "checks" in data
+    assert data["version"] == "1.3"
 
 
 def test_processar_video():

@@ -1,5 +1,5 @@
-﻿# Script de Instalação - Bellatrix Pipeline (Windows)
-Write-Host "🚀 Iniciando instalação da Bellatrix Pipeline..." -ForegroundColor Cyan
+﻿# Script de Instalação - CORTEX (Windows)
+Write-Host "🚀 Iniciando instalação da CORTEX..." -ForegroundColor Cyan
 
 # 1. Verifica se o Python está instalado
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) {

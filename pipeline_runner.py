@@ -23,7 +23,7 @@ def executar_pipeline(input_path, duracao_alvo=180, plataforma="tv", texto_mater
         raise ValueError(f"Vídeo inválido: {mensagem}")
     
     base_name = os.path.splitext(os.path.basename(input_path))[0]
-    temp_dir = tempfile.mkdtemp(prefix="bellatrix_")
+    temp_dir = tempfile.mkdtemp(prefix="cortex_")
     
     try:
         detector = DetectorFadesPretos(input_path)

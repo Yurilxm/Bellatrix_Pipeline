@@ -1,6 +1,6 @@
 ﻿#!/bin/bash
-# Script de Instalação - Bellatrix Pipeline (Linux/Mac)
-echo "🚀 Iniciando instalação da Bellatrix Pipeline..."
+# Script de Instalação - CORTEX (Linux/Mac)
+echo "🚀 Iniciando instalação da CORTEX..."
 
 # 1. Verifica Python
 if ! command -v python3 &> /dev/null; then

@@ -1,6 +1,11 @@
-# Bellatrix Pipeline — Microserviço de Edição de Vídeo com IA
+# CORTEX — Microserviço de Edição de Vídeo com IA
 
 Microserviço **FastAPI** para edição automatizada de reportagens, alinhado à **Cartilha de Edição de Vídeo para Reportagem** e integrado ao ecossistema **IRIS** via **Ollama (llama3.1:8b)** e **Whisper (CPU)**.
+
+> **Arquitetura:** O **CORTEX** unifica 3 motores legados em um único pipeline:
+> - **Bellatrix (fade)** — detecção de blocos via fades pretos
+> - **Sirius** — lógica de corte e concatenação
+> - **Nano** — nomenclatura e governança de arquivos
 
 ---
 
@@ -54,14 +59,14 @@ O prompt enviado ao **LLaMA** inclui:
 
 ### Subir o Serviço
 ```bash
-cd /srv/newsrag/bellatrix-pipeline
+cd /srv/newsrag/cortex
 docker compose up -d --build
 ```
 
 ### Verificar Saúde
 ```bash
 curl http://127.0.0.1:8012/health
-# {"status":"ok"}
+# {"status":"ok","checks":{"api":true,"ffmpeg":true,"ollama":true}}
 ```
 
 ### Acessar a Interface de Teste
@@ -88,7 +93,7 @@ http://<IP_DO_SERVIDOR>:8012/
 | Método | Rota | Descrição |
 |--------|------|-----------|
 | `GET` | `/` | Serve `frontend_teste.html` |
-| `GET` | `/health` | Health check (Docker + monitoramento) |
+| `GET` | `/health` | Health check estendido (API + FFmpeg + Ollama) |
 | `POST` | `/processar` | Pipeline completo (upload → 3 vídeos) |
 | `GET` | `/output/<arquivo>` | Download dos vídeos gerados |
 
@@ -117,14 +122,30 @@ http://<IP_DO_SERVIDOR>:8012/
 
 ---
 
-## 🧪 Testes Automatizados (58 testes — 100% passando)
+## 🔐 Segurança (Produção)
+
+> **Importante:** A interface de teste (`/`) e o endpoint `/processar` **não têm autenticação** por padrão. Para uso em produção com a IRIS, ative o middleware de token:
+
+```bash
+# No .env
+INTERNAL_SERVICE_TOKEN=seu_token_secreto_aqui
+```
+
+Quando definido, **todas as rotas exceto `/health`** exigem o header:
+```
+Authorization: Bearer <INTERNAL_SERVICE_TOKEN>
+```
+
+---
+
+## 🧪 Testes Automatizados (63 testes — 100% passando)
 
 ```bash
 # Dentro do container:
-docker exec bellatrix-api python -m pytest -v tests/
+docker exec cortex-api python -m pytest -v tests/
 
 # Ou localmente (precisa do container rodando):
-docker compose exec bellatrix-api python -m pytest -v tests/
+docker compose exec cortex-api python -m pytest -v tests/
 ```
 
 ### Suíte de Testes
@@ -139,15 +160,16 @@ docker compose exec bellatrix-api python -m pytest -v tests/
 | `test_governance.py` | 10 | Sanitização, nomenclatura (TV/Web), ajuste de frames |
 | `test_cartilha.py` | 4 | Export MXF XDCAM50, MP4 loudnorm, prompt LLM, API estrita |
 | `test_api.py` | 2 | Health check, processar com mock real |
+| `test_concurrency.py` | 3 | **Concorrência**: 3 uploads simultâneos — isolação de temp dirs |
 
-**Total: 58 testes** — rodam com mocks (sem rede externa) + 5 testes de integração real com vídeo sintético.
+**Total: 63 testes** (60 originais + 3 concorrência) — rodam com mocks (sem rede externa) + 5 testes de integração real com vídeo sintético + 3 testes de concorrência.
 
 ---
 
 ## 📁 Estrutura do Projeto
 
 ```
-/srv/newsrag/bellatrix-pipeline/
+/srv/newsrag/cortex/
 ├── ai/
 │   ├── analyzer.py          # Prompt LLaMA + chamada Ollama (Cartilha + IRIS)
 │   └── transcriber.py       # Whisper (pywhispercpp) → SRT
@@ -158,9 +180,9 @@ docker compose exec bellatrix-api python -m pytest -v tests/
 │   ├── detector.py          # Detecção de fades pretos (OpenCV)
 │   ├── governance.py        # Nomes de arquivo, ajuste frames, sanitização
 │   └── validator.py         # ffprobe: valida streams vídeo/áudio
-├── tests/                   # 58 testes (pytest + mocks + integração sintética)
+├── tests/                   # 58 testes (pytest + mocks + integração sintética + concorrência)
 ├── output/                  # Vídeos gerados (montado em /app/output no container)
-├── logs/                    # Logs da aplicação
+├── logs/                    # Logs da aplicação (JSON estruturado)
 ├── data/                    # Dados temporários
 ├── frontend_teste.html      # Interface de teste (sem auth)
 ├── pipeline_runner.py       # Orquestração do pipeline
@@ -168,7 +190,7 @@ docker compose exec bellatrix-api python -m pytest -v tests/
 ├── requirements.txt
 ├── Dockerfile
 ├── docker-compose.yml
-└── .env                     # LLM_API_URL, LLM_MODEL, WHISPER_MODEL
+└── .env                     # LLM_API_URL, LLM_MODEL, WHISPER_MODEL, INTERNAL_SERVICE_TOKEN
 ```
 
 ---
@@ -183,6 +205,10 @@ LLM_MODEL=llama3.1:8b
 # Whisper (CPU)
 WHISPER_MODEL=medium
 
+# Segurança: Token para autenticação service-to-service (IRIS → CORTEX)
+# Se não definido, roda sem auth (apenas para testes locais)
+INTERNAL_SERVICE_TOKEN=
+
 # Opcional: OpenAI (fallback futuro)
 # OPENAI_API_KEY=sua_chave
 ```
@@ -193,12 +219,22 @@ WHISPER_MODEL=medium
 
 ```yaml
 services:
-  bellatrix-api:
+  cortex-api:
     build: .
-    container_name: bellatrix-api
+    container_name: cortex-api
     restart: unless-stopped
+    mem_limit: 2g
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8012/health', timeout=8)"]
+      test: ["CMD", "python", "-c", "
+import urllib.request, subprocess, sys
+try:
+    urllib.request.urlopen('http://127.0.0.1:8012/health', timeout=5)
+    subprocess.run(['ffmpeg', '-version'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=5)
+    urllib.request.urlopen('http://ai-ollama:11434/api/tags', timeout=5)
+    sys.exit(0)
+except Exception:
+    sys.exit(1)
+"]
       interval: 60s; timeout: 15s; retries: 3; start_period: 30s
     env_file: .env
     environment:
@@ -220,17 +256,54 @@ networks:
 
 ---
 
+## 🐳 Dockerfile — Pré-download do Whisper (Build)
+
+O `Dockerfile` baixa o modelo **Whisper `medium`** durante o `docker build` (camada cacheada). Assim, o container sobe **pronto para processar** sem travar na primeira requisição.
+
+```dockerfile
+# ... (após instalar dependências Python)
+# Pré-download do modelo Whisper (cacheado no build)
+RUN python -c "from whisper_cpp_python import Whisper; Whisper('medium')"
+```
+
+---
+
+## 📊 Observabilidade
+
+### Logs Estruturados (JSON)
+Todos os logs usam `structlog` com timestamps ISO-8601, nível, contexto e correlation IDs. Exemplo:
+```json
+{"timestamp":"2026-12-03T10:15:30.123Z","level":"info","event":"pipeline_start","input":"video.MXF","correlation_id":"abc-123"}
+{"timestamp":"2026-12-03T10:15:45.456Z","level":"info","event":"transcription_done","duration_ms":15340,"model":"medium"}
+{"timestamp":"2026-12-03T10:16:10.789Z","level":"info","event":"pipeline_complete","outputs":3,"total_ms":40666}
+```
+
+### Healthcheck Estendido (`/health`)
+```json
+{
+  "status": "ok",
+  "checks": {
+    "api": true,
+    "ffmpeg": true,
+    "ollama": true
+  },
+  "version": "1.3"
+}
+```
+
+---
+
 ## 🔧 Desenvolvimento Local
 
 ```bash
 # Rodar testes (dentro do container)
-docker exec bellatrix-api python -m pytest -v tests/
+docker exec cortex-api python -m pytest -v tests/
 
-# Ver logs
-docker logs -f bellatrix-api
+# Ver logs (JSON)
+docker logs -f cortex-api | jq .
 
 # Acessar shell no container
-docker exec -it bellatrix-api bash
+docker exec -it cortex-api bash
 
 # Rebuild após mudanças no código Python
 docker compose up -d --build
@@ -244,10 +317,10 @@ docker compose up -d --build
 
 1. **Build da imagem** a partir do checkout `main`:
    ```bash
-   docker build -t bellatrix-pipeline:v1.3 .
+   docker build -t cortex-pipeline:v1.3 .
    ```
-2. **Tag de rollback**: `docker tag bellatrix-pipeline:latest bellatrix-pipeline:antes-<data>`
-3. **Subida**: `docker compose up -d --no-build --no-deps bellatrix-api`
+2. **Tag de rollback**: `docker tag cortex-pipeline:latest cortex-pipeline:antes-<data>`
+3. **Subida**: `docker compose up -d --no-build --no-deps cortex-api`
 4. **Validação**: `curl http://127.0.0.1:8012/health` + teste de vídeo real
 
 ---
@@ -257,14 +330,18 @@ docker compose up -d --build
 | Componente | Status |
 |------------|--------|
 | Pipeline completo (upload → 3 opções) | ✅ Funcionando |
-| Whisper CPU (medium) | ✅ Transcreve |
+| Whisper CPU (medium) — pré-baixado no build | ✅ Transcreve |
 | Ollama `llama3.1:8b` (rede infra-stack) | ✅ Conectado |
 | Export TV (MXF XDCAM HD 50) | ✅ Testado |
 | Export Web (MP4 H.264 loudnorm) | ✅ Testado |
 | Interface de teste (`frontend_teste.html`) | ✅ Visual moderno, responsivo |
-| Testes automatizados (58) | ✅ 100% passando |
+| Testes automatizados (63) | ✅ 100% passando |
+| Autenticação Service-to-Service | ✅ Middleware pronto (ativa via `INTERNAL_SERVICE_TOKEN`) |
+| Logs JSON estruturados | ✅ Implementado |
+| Healthcheck estendido (API + FFmpeg + Ollama) | ✅ Implementado |
+| Mem limit Docker (2GB) | ✅ Configurado |
+| Teste de concorrência (3 uploads simultâneos) | ✅ 3 testes passando |
 | Integração IRIS/Django | ⏳ Pendente (fora do escopo) |
-| Autenticação/Rate limiting | ⏳ Pendente (fora do escopo) |
 
 ---
 

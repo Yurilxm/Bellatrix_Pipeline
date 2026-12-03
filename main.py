@@ -72,9 +72,9 @@ def processar_video(input_path, output_format="mxf", duracao_alvo=180, gerar_leg
 def show_banner():
     banner = Text()
     banner.append("⚡ ", style="bold yellow")
-    banner.append("BELLATRIX PIPELINE", style="bold cyan")
+    banner.append("CORTEX", style="bold cyan")
     banner.append(" (Edição Automatizada para TV)\n", style="bold white")
-    banner.append("Gerando 3 opções de corte (Cartilha)", style="dim italic")
+    banner.append("Unifica: Bellatrix (fade) + Sirius + Nano → 3 opções editoriais", style="dim italic")
     console.print(Panel.fit(banner, border_style="cyan"))
 
 if __name__ == "__main__":

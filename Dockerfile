@@ -20,6 +20,12 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r requirements.txt
 
+# Pré-download do modelo Whisper (cacheado no build - evita delay no primeiro request)
+# GGML_CPU_ALL=1 garante que o download/use seja CPU-only
+ENV GGML_CPU_ALL=1
+RUN python -c "from whisper_cpp_python import Whisper; Whisper('medium')" \
+    && echo "Whisper model 'medium' pre-loaded successfully"
+
 # Copia o código da aplicação
 COPY . .
 
