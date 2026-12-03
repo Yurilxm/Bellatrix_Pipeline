@@ -106,7 +106,7 @@ def test_processar_rejeita_arquivo_nao_video():
         data={"duracao_alvo": 60, "plataforma": "web"}
     )
     assert response.status_code == 400
-    assert "vídeo" in response.json()["detail"].lower()
+    assert "tipo de arquivo não permitido" in response.json()["detail"].lower()
 
 
 def test_processar_rejeita_sem_arquivo():
@@ -143,7 +143,9 @@ def test_processar_passa_parametros_corretos(mock_pipeline):
 
         assert response.status_code == 200
         args, kwargs = mock_pipeline.call_args
-        assert args[0].startswith("temp_test.mp4")
+        # Novo padrão: temp_<correlation_id>_<safe_filename>
+        assert args[0].startswith("temp_")
+        assert args[0].endswith("_test.mp4")
         assert args[1] == 90
         assert args[2] == "web"
         assert args[3] == "Texto da matéria"
